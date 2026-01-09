@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Adventure Game - Pro Version</title>
+<style>
+body {
+    margin: 0;
+    font-family: 'Segoe UI', sans-serif;
+    background: #0d0d1a;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    overflow: hidden;
+    color: white;
+}
+
+h1 { margin: 20px; text-shadow: 2px 2px #000; }
+
+#gameContainer {
+    display: flex;
+    gap: 20px;
+}
+
+#infoBox {
+    width: 220px;
+    background: rgba(0,0,0,0.7);
+    padding: 15px;
+    border-radius: 12px;
+    text-align: left;
+    box-shadow: 0 0 10px #00bcd4;
+}
+
+#gameArea {
+    position: relative;
+    width: 500px;
+    height: 400px;
+    background: linear-gradient(to bottom, #00111a, #003366);
+    border: 3px solid #00bcd4;
+    border-radius: 15px;
+    overflow: hidden;
+    box-shadow: 0 0 15px #00bcd4;
+}
+
+#player {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    background: #ff5722;
+    border-radius: 10px;
+    top: 180px;
+    left: 230px;
+    box-shadow: 0 0 15px #ff5722;
+    transition: top 0.05s linear, left 0.05s linear;
+}
+
+.obstacle {
+    position: absolute;
+    width: 35px;
+    height: 35px;
+    background: #4caf50;
+    border-radius: 50%;
+    box-shadow: 0 0 10px #4caf50;
+}
+
+.coin {
+    position: absolute;
+    width: 20px;
+    height: 20px;
+    background: gold;
+    border-radius: 50%;
+    box-shadow: 0 0 10px gold;
+    animation: pulse 1s infinite alternate;
+}
+
+@keyframes pulse {
+    0% { transform: scale(1) rotate(0deg); }
+    100% { transform: scale(1.4) rotate(20deg); }
+}
+
+button {
+    padding: 10px 20px;
+    margin: 15px;
+    font-size: 1rem;
+    background: #00bcd4;
+    border: none;
+    color: white;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+button:hover { background: #0097a7; }
+
+#overlay {
+    position: absolute;
+    top:0; left:0;
+    width: 100%; height:100%;
+    background: rgba(0,0,0,0.85);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    color: white;
+    font-size: 1.5rem;
+    flex-direction: column;
+    display: none;
+    z-index: 100;
+    text-align: center;
+}
+#overlay button {
+    margin-top: 20px;
+    padding: 10px 20px;
+    font-size: 1rem;
+    background: #00bcd4;
+    border: none;
+    color: white;
+    border-radius: 5px;
+    cursor: pointer;
+}
+#overlay button:hover { background: #0097a7; }
+
+#stars {
+    position: absolute;
+    top:0; left:0;
+    width:100%;
+    height:100%;
+    z-index:0;
+}
+.star {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    background: white;
+    border-radius: 50%;
+    opacity: 0.8;
+}
+</style>
+</head>
+<body>
+
+<h1>Adventure Game - Pro Version</h1>
+
+<div id="gameContainer">
+    <div id="infoBox">
+        <h3>Rules & How to Play:</h3>
+        <ul>
+            <li>Use Arrow keys (↑ ↓ ← →) to move.</li>
+            <li>Collect all <strong>gold coins</strong>.</li>
+            <li>Avoid <strong>green obstacles</strong>.</li>
+            <li>Complete in <strong>2 minutes</strong>.</li>
+        </ul>
+        <h3>Score: <span id="scoreDisplay">0</span></h3>
+        <h3>Time Left: <span id="timeDisplay">02:00</span></h3>
+    </div>
+
+    <div id="gameArea">
+        <div id="player"></div>
+        <div id="overlay">
+            <span id="overlayText"></span>
+            <button onclick="startGame()">Restart</button>
+        </div>
+        <div id="stars"></div>
+    </div>
+</div>
+
+<button onclick="startGame()">Start / Restart Game</button>
+
+<audio id="coinSound" src="https://freesound.org/data/previews/341/341695_6246031-lq.mp3"></audio>
+<audio id="hitSound" src="https://freesound.org/data/previews/256/256113_4486188-lq.mp3"></audio>
+
+<script>
+const player = document.getElementById('player');
+const gameArea = document.getElementById('gameArea');
+const scoreDisplay = document.getElementById('scoreDisplay');
+const timeDisplay = document.getElementById('timeDisplay');
+const overlay = document.getElementById('overlay');
+const overlayText = document.getElementById('overlayText');
+const coinSound = document.getElementById('coinSound');
+const hitSound = document.getElementById('hitSound');
+const starsContainer = document.getElementById('stars');
+
+let playerPos = { x: 230, y: 180 };
+let obstacles = [];
+let coins = [];
+let score = 0;
+let gameInterval;
+let timerInterval;
+let timeLeft = 120; 
+let gameRunning = false;
+let obstacleDirections = [];
+
+// Generate stars background
+for(let i=0;i<100;i++){
+    let star = document.createElement('div');
+    star.className='star';
+    star.style.left=Math.random()*500+'px';
+    star.style.top=Math.random()*400+'px';
+    star.style.width=(Math.random()*2+1)+'px';
+    star.style.height=(Math.random()*2+1)+'px';
+    starsContainer.appendChild(star);
+}
+
+function startGame(){
+    obstacles.forEach(o=>o.remove());
+    coins.forEach(c=>c.remove());
+    obstacles=[]; coins=[]; obstacleDirections=[];
+    score=0; playerPos={x:230,y:180};
+    player.style.left=playerPos.x+'px';
+    player.style.top=playerPos.y+'px';
+    scoreDisplay.textContent='0';
+    timeLeft=120; updateTimeDisplay();
+    overlay.style.display='none';
+    gameRunning=true;
+
+    // obstacles
+    for(let i=0;i<6;i++){
+        let obs=document.createElement('div');
+        obs.className='obstacle';
+        obs.style.left=Math.random()*465+'px';
+        obs.style.top=Math.random()*365+'px';
+        gameArea.appendChild(obs);
+        obstacles.push(obs);
+        obstacleDirections.push({x:Math.random()<0.5?2: -2, y:Math.random()<0.5?2:-2});
+    }
+
+    // coins
+    for(let i=0;i<6;i++){
+        let coin=document.createElement('div');
+        coin.className='coin';
+        coin.style.left=Math.random()*480+'px';
+        coin.style.top=Math.random()*380+'px';
+        gameArea.appendChild(coin);
+        coins.push(coin);
+    }
+
+    clearInterval(gameInterval);
+    clearInterval(timerInterval);
+    gameInterval=setInterval(gameLoop,30);
+    timerInterval=setInterval(updateTimer,1000);
+}
+
+function updateTimer(){
+    if(!gameRunning) return;
+    timeLeft--;
+    updateTimeDisplay();
+    if(timeLeft<=0) endGame('⏰ Time Up! Game Over');
+}
+
+function updateTimeDisplay(){
+    let minutes=Math.floor(timeLeft/60).toString().padStart(2,'0');
+    let seconds=(timeLeft%60).toString().padStart(2,'0');
+    timeDisplay.textContent=`${minutes}:${seconds}`;
+    timeDisplay.style.color = timeLeft<=30?'red':'white';
+}
+
+function gameLoop(){
+    if(!gameRunning) return;
+    // move obstacles
+    obstacles.forEach((o,i)=>{
+        let posX=parseFloat(o.style.left);
+        let posY=parseFloat(o.style.top);
+        let dir=obstacleDirections[i];
+        posX+=dir.x;
+        posY+=dir.y;
+        if(posX<=0||posX>=465) dir.x*=-1;
+        if(posY<=0||posY>=365) dir.y*=-1;
+        o.style.left=posX+'px';
+        o.style.top=posY+'px';
+        obstacleDirections[i]=dir;
+        if(collide(player,o)){
+            hitSound.play();
+            endGame('💥 You hit an obstacle! Game Over');
+        }
+    });
+    // coins
+    coins.forEach((c,i)=>{
+        if(collide(player,c)){
+            score+=10;
+            scoreDisplay.textContent=score;
+            coinSound.play();
+            c.remove();
+            coins.splice(i,1);
+        }
+    });
+    if(coins.length===0) endGame('🎉 You collected all coins! Score: '+score);
+}
+
+function collide(a,b){
+    const aRect=a.getBoundingClientRect();
+    const bRect=b.getBoundingClientRect();
+    return !(aRect.top>bRect.bottom || aRect.bottom<bRect.top || aRect.left>bRect.right || aRect.right<bRect.left);
+}
+
+function endGame(message){
+    gameRunning=false;
+    clearInterval(gameInterval);
+    clearInterval(timerInterval);
+    overlayText.textContent=message;
+    overlay.style.display='flex';
+}
+
+document.addEventListener('keydown',e=>{
+    if(!gameRunning) return;
+    const step=10;
+    if(e.key==='ArrowUp' && playerPos.y>0) playerPos.y-=step;
+    if(e.key==='ArrowDown' && playerPos.y<360) playerPos.y+=step;
+    if(e.key==='ArrowLeft' && playerPos.x>0) playerPos.x-=step;
+    if(e.key==='ArrowRight' && playerPos.x<460) playerPos.x+=step;
+    player.style.top=playerPos.y+'px';
+    player.style.left=playerPos.x+'px';
+});
+</script>
+
+</body>
+</html>
